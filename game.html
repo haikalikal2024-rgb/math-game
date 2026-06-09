@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Math Adventure - Epic Ending Update</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; font-family: 'Segoe UI', Arial, sans-serif; user-select: none; touch-action: none; background-color: #bae6fd; }
+        #canvas-container { width: 100%; height: 100%; position: absolute; top: 0; left: 0; z-index: 1; }
+        @keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-15px); } }
+        .chibi-bounce { animation: bounce 2s infinite ease-in-out; }
+        
+        #joystick-zone {
+            position: absolute; bottom: 40px; left: 40px; width: 110px; height: 110px;
+            background: rgba(255, 255, 255, 0.2); border: 3px solid rgba(239, 68, 68, 0.6);
+            border-radius: 50%; z-index: 20; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(4px);
+        }
+        #joystick-handle { width: 45px; height: 45px; background: #ef4444; border-radius: 50%; box-shadow: 0 0 15px rgba(239, 68, 68, 0.8); }
+        
+        /* Gaya Teks Cerita Epilog Dialog */
+        .story-text-bubble {
+            animation: fadeIn 1s forwards;
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="text-white">
+
+    <div id="main-menu" class="absolute inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-sky-400 via-blue-500 to-red-500">
+        <div class="z-10 text-center flex flex-col items-center px-4">
+            <h1 class="text-5xl md:text-7xl font-black tracking-tighter mb-2 text-white drop-shadow-lg">MATH ADVENTURE</h1>
+            <p class="text-white/90 text-lg mb-8 font-medium">Misi Penyelamatan Sang Adik</p>
+            
+            <div class="chibi-bounce w-32 h-32 relative mb-10 bg-white rounded-full border-4 border-red-500 shadow-xl flex items-center justify-center overflow-hidden">
+                <div class="w-16 h-20 bg-[#ffe0bd] rounded-full absolute bottom-1 flex flex-col items-center pt-2">
+                    <div class="flex gap-3 mt-3">
+                        <div class="w-2 h-2 bg-blue-600 rounded-full"></div>
+                        <div class="w-2 h-2 bg-blue-600 rounded-full"></div>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="showStory()" class="px-12 py-4 bg-white text-red-600 font-black text-2xl rounded-2xl shadow-2xl transform hover:scale-105 transition active:scale-95 cursor-pointer">
+                MULAI MISI
+            </button>
+        </div>
+    </div>
+
+    <div id="story-modal" style="display:none;" class="absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
+        <div class="bg-white text-slate-800 p-8 rounded-3xl max-w-lg w-full shadow-2xl border-t-8 border-red-500">
+            <h2 class="text-3xl font-black text-red-600 mb-4 uppercase italic">Darurat!</h2>
+            <div class="space-y-4 text-lg leading-relaxed text-slate-600">
+                <p>Adik kecilmu telah diculik oleh <b>Si Raja Angka Jahat</b> dan dikurung di dalam Labirin Matematika!</p>
+                <p>Hanya kamu yang bisa menyelamatkannya dengan memecahkan teka-teki gerbang sihir.</p>
+                <p class="font-bold text-slate-800">Cepat! Capai Level 5 untuk berhadapan langsung dengan Sang Penculik!</p>
+            </div>
+            <button onclick="startGame()" class="w-full mt-8 py-4 bg-red-600 text-white font-black rounded-xl text-xl shadow-lg cursor-pointer">
+                SAYA DATANG, ADIK!
+            </button>
+        </div>
+    </div>
+
+    <div id="game-hud" style="display:none;" class="absolute inset-x-0 top-0 z-10 p-4 flex justify-between items-start pointer-events-none">
+        <div class="pointer-events-auto bg-white/90 p-4 rounded-2xl shadow-xl border border-red-100 text-slate-800">
+            <div id="hud-level" class="font-black text-red-600 text-xl tracking-tighter uppercase italic">Level 1</div>
+            <div id="hp-container" class="text-2xl mt-1 tracking-tighter">❤️❤️❤️❤️❤️❤️❤️❤️</div>
+            <div id="hud-door-count" class="text-sm font-bold text-slate-500 mt-1">Kemajuan: 0/10</div>
+        </div>
+
+        <div id="hud-timer-box" style="display:none;" class="pointer-events-auto bg-red-600 text-white px-8 py-3 rounded-2xl font-black shadow-2xl text-2xl border-4 border-white">
+            ⏰ <span id="hud-timer-val">10</span>s
+        </div>
+
+        <div class="pointer-events-auto bg-white/90 p-4 rounded-2xl shadow-xl border border-red-100 text-center">
+            <div class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Skor</div>
+            <div id="hud-score" class="text-3xl font-black text-red-600">0000</div>
+        </div>
+    </div>
+
+    <div id="boss-hud" style="display:none;" class="absolute inset-x-0 top-20 z-10 flex justify-center pointer-events-none">
+        <div class="bg-slate-900 border-2 border-red-500 p-2 rounded-full w-64 md:w-96 flex items-center gap-3">
+            <span class="text-red-500 font-black ml-3">BOSS</span>
+            <div class="flex-grow bg-slate-800 h-4 rounded-full overflow-hidden">
+                <div id="boss-hp-bar" class="bg-red-600 h-full w-full transition-all duration-500"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="quiz-screen" style="display:none;" class="absolute inset-0 z-40 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+        <div id="quiz-box" class="bg-white p-8 rounded-3xl max-w-lg w-full mx-4 shadow-2xl border-4 border-red-500 text-slate-800">
+            <div class="text-center mb-8">
+                <h3 id="quiz-title" class="text-sm font-bold uppercase text-red-500 tracking-widest mb-1">Segel Gerbang</h3>
+                <div id="quiz-question" class="text-4xl md:text-5xl font-black tracking-tighter">15 + 10 = ?</div>
+            </div>
+            <div id="quiz-options" class="grid grid-cols-2 gap-4"></div>
+        </div>
+    </div>
+
+    <div id="level-clear-screen" style="display:none;" class="absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="bg-white p-8 rounded-3xl max-w-sm w-full text-center border-4 border-emerald-500">
+            <div class="text-6xl mb-4">🏆</div>
+            <h2 class="text-3xl font-black text-emerald-600 mb-2">MISI SELESAI!</h2>
+            <div id="clear-stats" class="bg-slate-50 p-4 rounded-2xl mb-6 text-slate-600 space-y-2">
+                <div class="flex justify-between"><span>Skor:</span> <b id="clear-score" class="text-emerald-600">0</b></div>
+                <div class="flex justify-between"><span>Status:</span> <b class="text-blue-500">Sukses</b></div>
+            </div>
+            <button onclick="closeLevelClearModal()" id="btn-next" class="w-full py-4 bg-emerald-500 text-white font-black rounded-2xl text-xl shadow-lg cursor-pointer">LANJUTKAN ➔</button>
+        </div>
+    </div>
+
+    <div id="cutscene-overlay" style="display:none;" class="absolute inset-0 z-40 flex flex-col justify-end p-8 bg-gradient-to-t from-black/80 via-transparent to-transparent pointer-events-none">
+        <div class="story-text-bubble max-w-xl mx-auto bg-slate-900/90 border-2 border-amber-400 p-6 rounded-2xl text-center shadow-2xl pointer-events-auto">
+            <span class="text-amber-400 font-bold tracking-widest text-xs uppercase block mb-1">Kakak Heroik</span>
+            <p id="cutscene-text" class="text-xl md:text-2xl font-medium leading-relaxed text-white">"Alhamdulillah ya Allah... Akhirnya kakak bisa menemukanmu lagi dan memelukmu dengan aman, Dek..."</p>
+            <button onclick="triggerFinalEndingScreen()" class="mt-4 px-6 py-2 bg-amber-500 text-slate-900 font-bold rounded-xl text-sm uppercase cursor-pointer">Lanjut ➔</button>
+        </div>
+    </div>
+
+    <div id="victory-screen" style="display:none;" class="absolute inset-0 z-50 flex items-center justify-center bg-gradient-to-b from-yellow-400 via-orange-500 to-red-600 p-4">
+        <div class="bg-white p-10 rounded-3xl max-w-md w-full text-center shadow-2xl border-8 border-white">
+            <div class="text-7xl mb-4 animate-bounce">💖</div>
+            <h2 class="text-5xl font-black text-orange-600 tracking-tighter mb-1">TAMAT</h2>
+            <p class="text-slate-400 font-bold text-xs uppercase tracking-widest mb-6">Misi Penyelamatan Selesai</p>
+            
+            <p class="text-slate-700 text-lg mb-8 leading-relaxed font-medium bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                "Segala puji bagi Tuhan, petualangan panjang di Labirin Matematika telah berakhir dengan bahagia. Sang adik berhasil dibawa pulang kembali."
+            </p>
+            
+            <button onclick="location.reload()" class="w-full py-4 bg-gradient-to-r from-orange-500 to-red-600 text-white font-black rounded-2xl text-xl shadow-xl hover:opacity-90 active:scale-95 transition cursor-pointer">
+                MULAI ULANG GAME
+            </button>
+        </div>
+    </div>
+
+    <div id="end-screen" style="display:none;" class="absolute inset-0 z-50 flex flex-col items-center justify-center bg-slate-900/95 text-center p-4">
+        <h2 class="text-6xl font-black text-red-500 mb-2">GAME OVER</h2>
+        <p class="text-slate-300 text-lg mb-8">Karaktermu pingsan kelelahan!</p>
+        <button onclick="location.reload()" class="px-8 py-4 bg-red-600 text-white font-bold text-xl rounded-xl shadow-lg cursor-pointer">Kembali ke Menu</button>
+    </div>
+
+    <div id="touch-controls" style="display:none;" class="absolute inset-0 z-20 pointer-events-none">
+        <div id="joystick-zone" class="pointer-events-auto"><div id="joystick-handle"></div></div>
+        <button id="jump-btn" class="pointer-events-auto absolute bottom-10 right-10 w-20 h-20 bg-red-600/90 text-white font-black rounded-full shadow-2xl border-4 border-white active:scale-90 flex items-center justify-center">LOMPAT</button>
+    </div>
+
+    <div id="damage-flash" class="absolute inset-0 bg-red-600/0 pointer-events-none z-40 transition-all duration-150"></div>
+    <div id="canvas-container"></div>
+
+    <script>
+        // --- GAME CONFIG & STATE ---
+        let gameState = {
+            score: 0, level: 1, hp: 8, maxHp: 8,
+            currentDoorIndex: 0, totalDoors: 10,
+            isQuizActive: false, isPlaying: false, isMoving: false,
+            isJumping: false, jumpVel: 0, gravity: -0.012,
+            cameraAngleX: 0, isDead: false,
+            quizTime: 10, timerInt: null,
+            bossHp: 5,
+            isEndingActive: false, endingTimer: 0 // Pemantau jalannya cutscene pelukan
+        };
+
+        let scene, camera, renderer, chibi, head, shadowMesh, adikChibi;
+        let doors = [], decor = [], heartsArray = [], bossModel = null;
+        let clock = new THREE.Clock();
+        
+        let joystick = { active: false, start: {x:0, y:0} };
+        let isDraggingCamera = false;
+        let previousMouseX = 0;
+
+        // --- PROCEDURAL TEXTURES ---
+        function createGrassTexture() {
+            const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 256;
+            const ctx = canvas.getContext('2d'); ctx.fillStyle = '#4d7c0f'; ctx.fillRect(0, 0, 256, 256);
+            for (let i = 0; i < 5000; i++) { ctx.fillStyle = Math.random() > 0.5 ? '#65a30d' : '#3f6212'; ctx.fillRect(Math.random()*256, Math.random()*256, 3, 3); }
+            const tex = new THREE.CanvasTexture(canvas); tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(10, 20); return tex;
+        }
+
+        function createDirtTexture() {
+            const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 128;
+            const ctx = canvas.getContext('2d'); ctx.fillStyle = '#7c2d12'; ctx.fillRect(0, 0, 128, 128);
+            for (let i = 0; i < 800; i++) { ctx.fillStyle = Math.random() > 0.5 ? '#9a3412' : '#451a03'; ctx.fillRect(Math.random()*128, Math.random()*128, 4, 2); }
+            const tex = new THREE.CanvasTexture(canvas); tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(1, 20); return tex;
+        }
+
+        // --- AUDIO ---
+        let audioCtx = null;
+        function playSfx(freq, type, dur) {
+            if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            let osc = audioCtx.createOscillator(); let g = audioCtx.createGain();
+            osc.type = type; osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            g.gain.setValueAtTime(0.1, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + dur);
+            osc.connect(g); g.connect(audioCtx.destination); osc.start(); osc.stop(audioCtx.currentTime + dur);
+        }
+
+        // --- CORE FUNCTIONS ---
+        function showStory() { document.getElementById('main-menu').style.display = 'none'; document.getElementById('story-modal').style.display = 'flex'; }
+        function startGame() { document.getElementById('story-modal').style.display = 'none'; document.getElementById('game-hud').style.display = 'flex'; document.getElementById('touch-controls').style.display = 'block'; resetStats(); buildWorld(); gameState.isPlaying = true; }
+        function resetStats() { gameState.score = 0; gameState.level = 1; gameState.hp = 8; gameState.currentDoorIndex = 0; gameState.isDead = false; gameState.cameraAngleX = 0; gameState.isEndingActive = false; updateHud(); }
+        
+        function updateHud() {
+            document.getElementById('hud-score').innerText = gameState.score.toString().padStart(4, '0');
+            document.getElementById('hud-level').innerText = (gameState.level === 5) ? "FINAL: BOSS BATTLE" : `LEVEL ${gameState.level}`;
+            document.getElementById('hud-door-count').innerText = `Gerbang: ${gameState.currentDoorIndex}/${gameState.totalDoors}`;
+            let hearts = ""; for(let i=0; i<gameState.maxHp; i++) hearts += (i < gameState.hp) ? "❤️" : "🖤";
+            document.getElementById('hp-container').innerText = hearts;
+        }
+
+        // --- THREE.JS ENGINE ---
+        function init3D() {
+            scene = new THREE.Scene(); scene.background = new THREE.Color(0xbae6fd); scene.fog = new THREE.FogExp2(0xbae6fd, 0.015);
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 1000);
+            renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setSize(window.innerWidth, window.innerHeight);
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+            scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+            let sun = new THREE.DirectionalLight(0xffffff, 0.4); sun.position.set(5, 20, 5); scene.add(sun);
+
+            createPlayer();
+            window.addEventListener('resize', onResize);
+            setupInput();
+        }
+
+        function createPlayer() {
+            chibi = new THREE.Group();
+            head = new THREE.Group();
+            let hijab = new THREE.Mesh(new THREE.SphereGeometry(0.5, 32, 32), new THREE.MeshStandardMaterial({color: 0xffffff})); head.add(hijab);
+            let face = new THREE.Mesh(new THREE.SphereGeometry(0.42, 32, 32), new THREE.MeshStandardMaterial({color: 0xffe0bd})); face.position.set(0, -0.05, -0.15); head.add(face);
+            let eyeGeo = new THREE.SphereGeometry(0.06, 16, 16); let eyeMat = new THREE.MeshBasicMaterial({color: 0x0284c7});
+            let e1 = new THREE.Mesh(eyeGeo, eyeMat); e1.position.set(-0.15, 0, -0.5);
+            let e2 = new THREE.Mesh(eyeGeo, eyeMat); e2.position.set(0.15, 0, -0.5);
+            head.add(e1, e2); head.position.y = 1.1; chibi.add(head);
+
+            let body = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 0.5, 16), new THREE.MeshStandardMaterial({color: 0xffffff})); body.position.y = 0.65; chibi.add(body);
+            let skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.45, 0.3, 16), new THREE.MeshStandardMaterial({color: 0xb91c1c})); skirt.position.y = 0.4; chibi.add(skirt);
+
+            chibi.legs = [];
+            for(let i=0; i<2; i++) {
+                let leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.3, 8), new THREE.MeshStandardMaterial({color: 0x7c2d12}));
+                leg.position.set(i===0?-0.15:0.15, 0.15, 0); chibi.add(leg); chibi.legs.push(leg);
+            }
+            scene.add(chibi);
+
+            let shadowGeo = new THREE.PlaneGeometry(0.9, 0.9);
+            let shadowCanvas = document.createElement('canvas'); shadowCanvas.width = 64; shadowCanvas.height = 64;
+            let sCtx = shadowCanvas.getContext('2d');
+            let grad = sCtx.createRadialGradient(32,32,0, 32,32,32); grad.addColorStop(0, 'rgba(0,0,0,0.5)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
+            sCtx.fillStyle = grad; sCtx.fillRect(0,0,64,64);
+            let shadowTex = new THREE.CanvasTexture(shadowCanvas);
+            let shadowMat = new THREE.MeshBasicMaterial({map: shadowTex, transparent: true, depthWrite: false});
+            shadowMesh = new THREE.Mesh(shadowGeo, shadowMat); shadowMesh.rotation.x = -Math.PI/2; shadowMesh.position.y = 0.01;
+            scene.add(shadowMesh);
+        }
+
+        // MEMBUAT SANG ADIK YANG DISANDERA (Tampil di Level 5 di belakang boss)
+        function createAdik() {
+            if(adikChibi) scene.remove(adikChibi);
+            adikChibi = new THREE.Group();
+            
+            let aHead = new THREE.Mesh(new THREE.SphereGeometry(0.35, 32, 32), new THREE.MeshStandardMaterial({color: 0xffe0bd}));
+            aHead.position.y = 0.8;
+            let hair = new THREE.Mesh(new THREE.SphereGeometry(0.37, 16, 16), new THREE.MeshStandardMaterial({color: 0x451a03}));
+            hair.position.set(0, 0.85, 0.05);
+            adikChibi.add(aHead, hair);
+
+            let aBody = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, 0.4, 16), new THREE.MeshStandardMaterial({color: 0x0ea5e9}));
+            aBody.position.y = 0.4;
+            adikChibi.add(aBody);
+
+            adikChibi.position.set(0, 0, -143); // Berada di belakang posisi Boss (-135)
+            scene.add(adikChibi);
+        }
+
+        function createHeartItem(z) {
+            let heartGroup = new THREE.Group(); let mat = new THREE.MeshStandardMaterial({color: 0x0ea5e9, roughness: 0.3});
+            let m1 = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 16), mat); m1.position.x = -0.16;
+            let m2 = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 16), mat); m2.position.x = 0.16;
+            let cone = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.6, 16), mat); cone.rotation.z = Math.PI; cone.position.y = -0.22;
+            heartGroup.add(m1, m2, cone); heartGroup.position.set(0, 0.7, z); scene.add(heartGroup);
+            heartsArray.push({obj: heartGroup, z: z, collected: false});
+        }
+
+        function createTree(x, z) {
+            let tree = new THREE.Group();
+            let trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.25, 1, 8), new THREE.MeshStandardMaterial({color: 0x451a03})); trunk.position.y = 0.5;
+            let leaves = new THREE.Mesh(new THREE.ConeGeometry(0.8, 1.8, 8), new THREE.MeshStandardMaterial({color: 0x15803d, roughness: 0.6})); leaves.position.y = 1.6;
+            tree.add(trunk, leaves); tree.position.set(x, 0, z); scene.add(tree); decor.push(tree);
+        }
+
+        function createBoss() {
+            if(bossModel) scene.remove(bossModel);
+            bossModel = new THREE.Group();
+            let body = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 1), new THREE.MeshStandardMaterial({color: 0x1e293b})); body.position.y = 2; bossModel.add(body);
+            let eyeGeo = new THREE.SphereGeometry(0.2, 16, 16); let eyeMat = new THREE.MeshBasicMaterial({color: 0xff0000});
+            let e1 = new THREE.Mesh(eyeGeo, eyeMat); e1.position.set(-0.5, 3.2, 0.51); bossModel.add(e1);
+            let e2 = new THREE.Mesh(eyeGeo, eyeMat); e2.position.set(0.5, 3.2, 0.51); bossModel.add(e2);
+            bossModel.position.set(0, 0, -135); scene.add(bossModel);
+        }
+
+        function buildWorld() {
+            doors.forEach(d => scene.remove(d.obj)); decor.forEach(d => scene.remove(d)); heartsArray.forEach(h => scene.remove(h.obj));
+            doors = []; decor = []; heartsArray = [];
+            if(bossModel) scene.remove(bossModel);
+            if(adikChibi) scene.remove(adikChibi);
+
+            let len = 170;
+            let pathMat = new THREE.MeshStandardMaterial({map: createDirtTexture(), roughness: 0.8});
+            let path = new THREE.Mesh(new THREE.PlaneGeometry(6, len), pathMat); path.rotation.x = -Math.PI/2; path.position.z = -len/2 + 5;
+            scene.add(path); decor.push(path);
+
+            let grassMat = new THREE.MeshStandardMaterial({map: createGrassTexture(), roughness: 0.9});
+            let grass = new THREE.Mesh(new THREE.PlaneGeometry(100, len), grassMat); grass.rotation.x = -Math.PI/2; grass.position.set(0, -0.02, -len/2 + 5);
+            scene.add(grass); decor.push(grass);
+
+            for(let z = -10; z > -len; z -= 6) { createTree(-4.5 - Math.random()*3, z); createTree(4.5 + Math.random()*3, z); }
+
+            chibi.position.set(0,0,0); chibi.rotation.set(0,0,0);
+
+            if(gameState.level === 5) {
+                createBoss();
+                createAdik();
+                document.getElementById('boss-hud').style.display = 'flex';
+                gameState.bossHp = 5; updateBossHp();
+                for(let i=1; i<=5; i++) { createDoor(-i * 24, i===5); }
+                gameState.totalDoors = 5;
+            } else {
+                document.getElementById('boss-hud').style.display = 'none';
+                for(let i=1; i<=10; i++) { 
+                    createDoor(-i * 15, i===10); 
+                    if(i % 2 === 0 && i < 10) createHeartItem((-i * 15) - 7.5);
+                }
+                gameState.totalDoors = 10;
+            }
+        }
+
+        function createDoor(z, isFinal) {
+            let group = new THREE.Group(); let mat = new THREE.MeshStandardMaterial({color: isFinal?0xf59e0b:0x7c2d12, roughness: 0.4});
+            let panel = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 0.2), mat); panel.position.y = 1.5; group.add(panel);
+            group.position.z = z; scene.add(group);
+            doors.push({obj: group, panel: panel, z: z, open: false, final: isFinal, isTriggered: false});
+        }
+
+        // --- QUIZ INTERFACE & CHECKER ---
+        function triggerQuiz() {
+            gameState.isQuizActive = true; gameState.isMoving = false; isDraggingCamera = false;
+            let isBoss = (gameState.level === 5);
+            document.getElementById('quiz-title').innerText = isBoss ? "BOSS CHALLENGE" : "GERBANG MATEMATIKA";
+            document.getElementById('quiz-box').className = isBoss ? "bg-slate-900 p-8 rounded-3xl max-w-lg w-full mx-4 shadow-2xl border-4 border-red-500 text-white" : "bg-white p-8 rounded-3xl max-w-lg w-full mx-4 shadow-2xl border-4 border-red-500 text-slate-800";
+            
+            let prob = generateMath(gameState.level);
+            document.getElementById('quiz-question').innerText = prob.q;
+            let opts = document.getElementById('quiz-options'); opts.innerHTML = "";
+            
+            prob.options.forEach(o => {
+                let btn = document.createElement('button');
+                btn.className = "py-4 bg-slate-100 hover:bg-red-500 hover:text-white text-slate-800 text-xl font-black rounded-2xl transition active:scale-95 cursor-pointer pointer-events-auto";
+                if(isBoss) btn.className = "py-4 bg-slate-800 hover:bg-red-600 text-white text-xl font-black rounded-2xl border border-slate-700 transition active:scale-95 cursor-pointer pointer-events-auto";
+                btn.innerText = o; btn.onclick = () => checkAnswer(o, prob.a); opts.appendChild(btn);
+            });
+
+            document.getElementById('quiz-screen').style.display = 'flex';
+            gameState.quizTime = isBoss ? 20 : 10;
+            let tBox = document.getElementById('hud-timer-box'); let tVal = document.getElementById('hud-timer-val');
+            tBox.style.display = 'block'; tVal.innerText = gameState.quizTime;
+
+            if(gameState.timerInt) clearInterval(gameState.timerInt);
+            gameState.timerInt = setInterval(() => {
+                gameState.quizTime--; tVal.innerText = gameState.quizTime;
+                if(gameState.quizTime <= 0) handleWrong();
+            }, 1000);
+        }
+
+        function generateMath(lv) {
+            let a, b, op, ans; let ops = ['+', '-'];
+            if(lv >= 3) ops.push('*'); if(lv === 5) ops = ['*', '+', '-'];
+            op = ops[Math.floor(Math.random()*ops.length)];
+            let max = lv * 8; if(lv === 5) max = 15;
+            a = Math.floor(Math.random()*max) + 2; b = Math.floor(Math.random()*max) + 2;
+            if(op === '+') ans = a + b;
+            else if(op === '-') { if(a < b) [a,b] = [b,a]; ans = a - b; }
+            else { a = Math.floor(Math.random()*9) + 2; b = Math.floor(Math.random()*9) + 2; ans = a * b; op = '×'; }
+            let s = new Set([ans]); while(s.size < 4) s.add(ans + (Math.floor(Math.random()*10)-5));
+            return { q: `${a} ${op} ${b} = ?`, a: ans, options: Array.from(s).sort(()=>Math.random()-0.5) };
+        }
+
+        function checkAnswer(user, correct) {
+            clearInterval(gameState.timerInt);
+            document.getElementById('quiz-screen').style.display = 'none';
+            document.getElementById('hud-timer-box').style.display = 'none';
+            gameState.isQuizActive = false;
+
+            if(user === correct) {
+                playSfx(880, 'sine', 0.2); gameState.score += 100;
+                let door = doors[gameState.currentDoorIndex]; door.open = true;
+                
+                if(gameState.level === 5) {
+                    gameState.bossHp--; updateBossHp(); playSfx(200, 'sawtooth', 0.4); 
+                    // JIKA BOSS HP HABIS (KALAH)
+                    if(gameState.bossHp <= 0) {
+                        animateBossDefeat();
+                        return; // Blokir eksekusi normal pintu terangkat
+                    }
+                }
+                gameState.currentDoorIndex++; updateHud(); animateDoor(door);
+            } else {
+                handleWrong();
+            }
+        }
+
+        function handleWrong() {
+            clearInterval(gameState.timerInt); document.getElementById('quiz-screen').style.display = 'none'; document.getElementById('hud-timer-box').style.display = 'none';
+            gameState.isQuizActive = false; playSfx(150, 'sawtooth', 0.5); gameState.hp--; flashRed(); updateHud();
+
+            let door = doors[gameState.currentDoorIndex]; door.open = true; gameState.currentDoorIndex++;
+            animateDoor(door);
+            if(gameState.hp <= 0) startDeath();
+        }
+
+        function updateBossHp() { document.getElementById('boss-hp-bar').style.width = ((gameState.bossHp / 5) * 100) + "%"; }
+
+        function animateDoor(d) {
+            let int = setInterval(() => {
+                if(d.panel.position.y < 5) d.panel.position.y += 0.15;
+                else { clearInterval(int); if(d.final && gameState.hp > 0 && gameState.level < 5) showLevelClear(); }
+            }, 16);
+        }
+
+        // ANIMASI HANCURNYA BOS JAHAT (Hancur Kebawah Tanah)
+        function animateBossDefeat() {
+            document.getElementById('boss-hud').style.display = 'none';
+            document.getElementById('touch-controls').style.display = 'none';
+            gameState.isMoving = false;
+            
+            let defInterval = setInterval(() => {
+                if(bossModel.position.y > -4) {
+                    bossModel.position.y -= 0.1; // Terperosok jatuh bebas
+                    bossModel.rotation.y += 0.2;
+                } else {
+                    clearInterval(defInterval);
+                    scene.remove(bossModel);
+                    // Pintu terakhir terangkat otomatis
+                    let lastDoor = doors[doors.length - 1];
+                    animateDoor(lastDoor);
+                    // Aktifkan mode Cutscene Reuni Pelukan Epik!
+                    gameState.isEndingActive = true;
+                    document.getElementById('game-hud').style.display = 'none';
+                }
+            }, 20);
+        }
+
+        // --- EPILOG CUTSCENE DIALOG PERSYUKURAN ---
+        function runEndingCutsceneLogic(time) {
+            // 1. Karakter otomatis berjalan mendekati adiknya
+            if(chibi.position.z > adikChibi.position.z + 0.6) {
+                chibi.position.z -= 0.06;
+                chibi.legs[0].rotation.x = Math.sin(time*10)*0.5;
+                chibi.legs[1].rotation.x = -Math.sin(time*10)*0.5;
+                
+                // Kamera dramatis mengikuti pergerakan reuni
+                camera.position.set(2.5, 1.8, chibi.position.z + 3);
+                camera.lookAt(0, 0.6, chibi.position.z - 1);
+            } else {
+                // 2. ANIMASI MEMELUK ADIKNYA (Kedua tubuh menempel erat & sedikit bergoyang bahagia)
+                chibi.legs[0].rotation.x = 0; chibi.legs[1].rotation.x = 0;
+                chibi.position.z = adikChibi.position.z + 0.4; // Dekat sekali menempel peluk
+                
+                // Efek pelukan hangat bergoyang lembut naik turun bersama
+                let hugWave = Math.sin(time * 4) * 0.04;
+                chibi.position.y = hugWave;
+                adikChibi.position.y = hugWave;
+                
+                // Kamera berputar perlahan mengelilingi pelukan kakak-adik (Cinematic Orbit)
+                gameState.cameraAngleX += 0.01;
+                camera.position.x = chibi.position.x + 3 * Math.sin(gameState.cameraAngleX);
+                camera.position.z = chibi.position.z + 3 * Math.cos(gameState.cameraAngleX);
+                camera.position.y = 1.3;
+                camera.lookAt(0, 0.7, chibi.position.z);
+
+                // Munculkan teks bersyukur secara dramatis di layar bawah
+                document.getElementById('cutscene-overlay').style.display = 'flex';
+            }
+        }
+
+        function triggerFinalEndingScreen() {
+            document.getElementById('cutscene-overlay').style.display = 'none';
+            document.getElementById('victory-screen').style.display = 'flex'; // Layar Mulai Ulang & Tamat
+        }
+
+        function showLevelClear() { gameState.isPlaying = false; document.getElementById('clear-score').innerText = gameState.score; document.getElementById('level-clear-screen').style.display = 'flex'; }
+        function closeLevelClearModal() { document.getElementById('level-clear-screen').style.display = 'none'; gameState.level++; gameState.currentDoorIndex = 0; buildWorld(); gameState.isPlaying = true; }
+        
+        function startDeath() {
+            gameState.isDead = true; gameState.isPlaying = false;
+            let int = setInterval(() => {
+                if(chibi.rotation.x < Math.PI/2) chibi.rotation.x += 0.1;
+                else { clearInterval(int); document.getElementById('end-screen').style.display = 'flex'; }
+            }, 20);
+        }
+
+        // --- INPUT SYSTEMS ---
+        function setupInput() {
+            const z = document.getElementById('joystick-zone'); const h = document.getElementById('joystick-handle'); const container = document.getElementById('canvas-container');
+            const startJoy = (e) => { if(!gameState.isPlaying || gameState.isQuizActive || gameState.isDead || gameState.isEndingActive) return; joystick.active = true; let t = e.touches ? e.touches[0] : e; joystick.start = {x: t.clientX, y: t.clientY}; };
+            const moveJoy = (e) => {
+                if(!joystick.active) return; let t = e.touches ? e.touches[0] : e;
+                let dx = t.clientX - joystick.start.x; let dy = t.clientY - joystick.start.y;
+                let dist = Math.min(Math.sqrt(dx*dx+dy*dy), 40); let ang = Math.atan2(dy, dx);
+                h.style.transform = `translate(${Math.cos(ang)*dist}px, ${Math.sin(ang)*dist}px)`;
+                if(dy < -8) gameState.isMoving = true; else gameState.isMoving = false;
+            };
+            const endJoy = () => { joystick.active = false; gameState.isMoving = false; h.style.transform = "translate(0,0)"; };
+            z.addEventListener('touchstart', startJoy); window.addEventListener('touchmove', moveJoy); window.addEventListener('touchend', endJoy);
+            z.addEventListener('mousedown', startJoy); window.addEventListener('mousemove', moveJoy); window.addEventListener('mouseup', endJoy);
+            
+            const startCam = (e) => {
+                if(gameState.isQuizActive || joystick.active || gameState.isEndingActive) return;
+                let clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                if(clientX > window.innerWidth / 3) { isDraggingCamera = true; previousMouseX = clientX; }
+            };
+            const moveCam = (e) => {
+                if(!isDraggingCamera) return; let clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                let deltaX = clientX - previousMouseX; gameState.cameraAngleX -= deltaX * 0.007; previousMouseX = clientX;
+            };
+            container.addEventListener('mousedown', startCam); window.addEventListener('mousemove', moveCam); window.addEventListener('mouseup', () => isDraggingCamera = false);
+            container.addEventListener('touchstart', startCam); window.addEventListener('touchmove', moveCam); container.addEventListener('touchend', () => isDraggingCamera = false);
+
+            document.getElementById('jump-btn').onclick = () => { if(!gameState.isJumping && !gameState.isQuizActive && !gameState.isEndingActive) { gameState.isJumping = true; gameState.jumpVel = 0.23; playSfx(400,'sine',0.1); } };
+        }
+
+        // --- MAIN ENGINE LOOP ---
+        function animate() {
+            requestAnimationFrame(animate);
+            let time = clock.getElapsedTime();
+
+            if(gameState.isPlaying && chibi && !gameState.isDead) {
+                
+                // CEK JIKA SEDANG JALAN CUTSCENE TAMAT (PELUKAN)
+                if(gameState.isEndingActive) {
+                    runEndingCutsceneLogic(time);
+                } 
+                // MODE GAMEPLAY BIASA
+                else {
+                    if(gameState.isJumping) {
+                        chibi.position.y += gameState.jumpVel; gameState.jumpVel += gameState.gravity;
+                        if(chibi.position.y <= 0) { chibi.position.y = 0; gameState.isJumping = false; }
+                    }
+
+                    if(gameState.isMoving && !gameState.isQuizActive) {
+                        chibi.position.z -= 0.12;
+                        chibi.legs[0].rotation.x = Math.sin(time*10)*0.5; chibi.legs[1].rotation.x = -Math.sin(time*10)*0.5;
+                    } else {
+                        chibi.legs[0].rotation.x = 0; chibi.legs[1].rotation.x = 0;
+                    }
+
+                    shadowMesh.position.set(chibi.position.x, 0.01, chibi.position.z);
+
+                    heartsArray.forEach(h => {
+                        if(!h.collected) {
+                            h.obj.rotation.y = time * 2; h.obj.position.y = 0.7 + Math.sin(time * 3) * 0.1;
+                            if(Math.abs(chibi.position.z - h.z) < 0.8) {
+                                h.collected = true; scene.remove(h.obj); playSfx(600, 'sine', 0.3);
+                                if(gameState.hp < gameState.maxHp) { gameState.hp += 1; updateHud(); }
+                            }
+                        }
+                    });
+
+                    let radius = 4.0;
+                    let camX = chibi.position.x + radius * Math.sin(gameState.cameraAngleX);
+                    let camZ = chibi.position.z + radius * Math.cos(gameState.cameraAngleX);
+                    camera.position.set(camX, chibi.position.y + 2.0, camZ);
+                    camera.lookAt(chibi.position.x, chibi.position.y + 0.9, chibi.position.z - 0.5);
+
+                    let door = doors[gameState.currentDoorIndex];
+                    if(door && !door.open && !door.isTriggered) {
+                        if(chibi.position.z <= door.z + 2.5) { door.isTriggered = true; triggerQuiz(); }
+                    }
+                }
+            }
+            renderer.render(scene, camera);
+        }
+
+        function flashRed() { let f = document.getElementById('damage-flash'); f.style.backgroundColor = "rgba(220,38,38,0.4)"; setTimeout(()=>f.style.backgroundColor="transparent", 150); }
+        function onResize() { camera.aspect = window.innerWidth/window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); }
+
+        init3D(); animate();
+    </script>
+</body>
+</html>
